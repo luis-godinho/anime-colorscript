@@ -18,7 +18,7 @@ fi
 
 # Function to display a random image
 show_random_image() {
-  random_image="${images[RANDOM % ${#images[@]}]}"
+  random_image=$(printf "%s\n" "${images[@]}" | shuf -n 1)
   kitty +kitten icat --align left "$random_image"
 }
 
