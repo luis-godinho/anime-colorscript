@@ -39,7 +39,9 @@ def resize_gif(im, output_path, target_width):
         frames.append(paletted)
 
     # Ensure output dir exists
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    out_dir = os.path.dirname(output_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
 
     # Save: first frame + append the rest, preserve durations and loop.
     # transparency passed through if available.
@@ -56,28 +58,44 @@ def resize_gif(im, output_path, target_width):
     frames[0].save(output_path, format="GIF", **save_kwargs)
 
 
+def resize_file(path, output_path, target_width=TARGET_WIDTH):
+    """Resize a single file into output_path.
+
+    Raises on failure so callers can decide what to do. Kept quiet so it can
+    be imported by other scripts without polluting stdout.
+    """
+    with Image.open(path) as img:
+        ext = os.path.splitext(path)[1].lower()
+        # Animated GIF branch
+        if ext == ".gif" and getattr(img, "is_animated", False):
+            resize_gif(img, output_path, target_width)
+        else:
+            # static image (or non-animated gif) — resize and save normally
+            # convert non-paletted images where appropriate to preserve quality
+            if img.mode not in ("RGB", "RGBA", "L"):
+                img = img.convert("RGBA")
+            resized = resize_static_image(img, target_width)
+
+            out_dir = os.path.dirname(output_path)
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
+            # use same format as input if possible
+            save_format = img.format if img.format else None
+            if save_format == "GIF" and resized.mode not in ("P", "L"):
+                # GIF has no alpha channel; Pillow refuses to save RGBA as GIF.
+                resized = resized.convert("P", palette=Image.Palette.ADAPTIVE)
+            elif save_format in ("JPEG", "JPG", "BMP") and resized.mode == "RGBA":
+                resized = resized.convert("RGB")
+            if save_format:
+                resized.save(output_path, format=save_format)
+            else:
+                resized.save(output_path)
+
+
 def resize_image(path, output_path):
     try:
-        with Image.open(path) as img:
-            ext = os.path.splitext(path)[1].lower()
-            # Animated GIF branch
-            if ext == ".gif" and getattr(img, "is_animated", False):
-                resize_gif(img, output_path, TARGET_WIDTH)
-            else:
-                # static image (or non-animated gif) — resize and save normally
-                # convert non-paletted images where appropriate to preserve quality
-                if img.mode not in ("RGB", "RGBA", "L"):
-                    img = img.convert("RGBA")
-                resized = resize_static_image(img, TARGET_WIDTH)
-
-                os.makedirs(os.path.dirname(output_path), exist_ok=True)
-                # use same format as input if possible
-                save_format = img.format if img.format else None
-                if save_format:
-                    resized.save(output_path, format=save_format)
-                else:
-                    resized.save(output_path)
-            print(f"Resized: {output_path}")
+        resize_file(path, output_path)
+        print(f"Resized: {output_path}")
     except Exception as e:
         print(f"Failed to process {path}: {e}")
 
